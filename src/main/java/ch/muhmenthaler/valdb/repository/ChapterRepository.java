@@ -77,7 +77,7 @@ public class ChapterRepository {
                             rs.getString("title"), rs.getInt("sort_order")
                     ));
                 }
-                return chapters;
+                return Repos.inRequestedOrder(ids, chapters, Chapter::id);
             }
         }
     }

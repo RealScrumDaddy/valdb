@@ -74,7 +74,7 @@ public class FieldDefinitionRepository {
                             rs.getString("entity_type"), rs.getString("name"), rs.getInt("sort_order")
                     ));
                 }
-                return defs;
+                return Repos.inRequestedOrder(ids, defs, FieldDefinition::id);
             }
         }
     }

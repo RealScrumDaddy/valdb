@@ -47,37 +47,19 @@ public class ProjectRepository {
         return new DeletePreview(orphanedSources, orphanedSnippets);
     }
 
-    /**
-     * Deletes a project. Sources and snippets that belong ONLY to this project (and,
-     * for sources, are not still referenced by any surviving snippet) are deleted
-     * outright. Sources/snippets that also belong to other projects are kept — they
-     * just lose their link to this project.
-     */
     public void delete(int projectId) throws SQLException {
-        Connection conn = Database.get();
-        boolean previousAutoCommit = conn.getAutoCommit();
-        conn.setAutoCommit(false);
-        try {
+        Repos.runInTransaction(conn -> {
             List<Integer> orphanedSnippets = findOrphanedSnippets(conn, projectId);
             List<Integer> orphanedSources = findOrphanedSources(conn, projectId, orphanedSnippets);
 
             deleteByIds(conn, "snippets", orphanedSnippets);
             deleteByIds(conn, "sources", orphanedSources);
 
-            // ON DELETE CASCADE handles chapters, tags, field_definitions,
-            // and any remaining source_projects/snippet_projects links for
-            // sources/snippets that still belong to other projects.
             try (PreparedStatement ps = conn.prepareStatement("DELETE FROM projects WHERE id = ?")) {
                 ps.setInt(1, projectId);
                 ps.executeUpdate();
             }
-            conn.commit();
-        } catch (SQLException e) {
-            conn.rollback();
-            throw e;
-        } finally {
-            conn.setAutoCommit(previousAutoCommit);
-        }
+        });
     }
 
     /** Snippets linked ONLY to projectId (no other project link). */
@@ -171,7 +153,7 @@ public class ProjectRepository {
                 while (rs.next()) {
                     projects.add(new Project(rs.getInt("id"), rs.getString("name"), rs.getString("description")));
                 }
-                return projects;
+                return Repos.inRequestedOrder(ids, projects, Project::id);
             }
         }
     }

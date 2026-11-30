@@ -9,9 +9,13 @@ import javafx.application.Platform;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.geometry.Insets;
 import javafx.scene.control.*;
+import javafx.scene.layout.Border;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
+import javafx.scene.paint.Paint;
+import org.fxmisc.flowless.VirtualizedScrollPane;
+import org.fxmisc.richtext.InlineCssTextArea;
 
 import java.util.*;
 import java.util.function.Function;
@@ -58,6 +62,12 @@ public class AddSourceDialog {
         TextFieldWithAutoComplete genreField = new TextFieldWithAutoComplete(distinctNonBlank(availableSources, Source::genre));
         genreField.setPromptText("Genre (optional)");
 
+        InlineCssTextArea richtextTest = new InlineCssTextArea();
+        VirtualizedScrollPane<InlineCssTextArea> scrollRichText = new VirtualizedScrollPane<>(richtextTest);
+        richtextTest.setWrapText(true);
+        richtextTest.append("testing test", "-fx-font-weight: bold");
+        scrollRichText.setBorder(Border.stroke(Paint.valueOf("gray")));
+
         GridPane grid = new GridPane();
         grid.setHgap(8);
         grid.setVgap(8);
@@ -67,6 +77,7 @@ public class AddSourceDialog {
         grid.addRow(0, new Label("Title:"), titleField);
         grid.addRow(1, new Label("Author:"), authorField);
         grid.addRow(2, new Label("Genre:"), genreField);
+        grid.addRow(3, new Label("richtextTest"), scrollRichText);
 
         // --- Existing custom fields: one autocomplete value field per FieldDefinition already on the project ---
         Map<Integer, TextFieldWithAutoComplete> customFieldInputs = new LinkedHashMap<>();

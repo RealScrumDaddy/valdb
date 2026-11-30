@@ -38,8 +38,14 @@ javafx {
 dependencies {
     implementation("org.controlsfx:controlsfx:11.2.3")
     implementation("org.xerial:sqlite-jdbc:3.53.2.0")
-    testImplementation("org.junit.jupiter:junit-jupiter-api:${junitVersion}")
-    testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine:${junitVersion}")
+    implementation("org.fxmisc.richtext:richtextfx:0.11.7")
+    testImplementation(platform("org.junit:junit-bom:$junitVersion"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+tasks.test {
+    useJUnitPlatform()
 }
 
 // --- Fat jar for jpackage -------------------------------------------------

@@ -72,7 +72,7 @@ public class TagRepository {
                             rs.getString("name"), rs.getString("color")
                     ));
                 }
-                return tags;
+                return Repos.inRequestedOrder(ids, tags, Tag::id);
             }
         }
     }

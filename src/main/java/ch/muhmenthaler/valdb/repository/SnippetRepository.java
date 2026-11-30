@@ -14,21 +14,18 @@ public class SnippetRepository {
         if (projectIds == null || projectIds.isEmpty()) {
             throw new IllegalArgumentException("A snippet must belong to at least one project");
         }
-        Connection conn = Database.get();
-        boolean previousAutoCommit = conn.getAutoCommit();
-        conn.setAutoCommit(false);
-        try {
+        return Repos.inTransaction(conn -> {
             int snippetId;
             String sql = "INSERT INTO snippets (source_id, original_content, translation_content, verse_start, verse_end, page_start, page_end, notes_content) " +
                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
             try (PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
-                if (sourceId != null) ps.setInt(1, sourceId); else ps.setNull(1, Types.INTEGER);
+                setNullableInt(ps, 1, sourceId);
                 ps.setString(2, original);
                 ps.setString(3, translation);
-                if (verseStart != null) ps.setInt(4, verseStart); else ps.setNull(4, Types.INTEGER);
-                if (verseEnd != null) ps.setInt(5, verseEnd); else ps.setNull(5, Types.INTEGER);
-                if (pageStart != null) ps.setInt(6, pageStart); else ps.setNull(6, Types.INTEGER);
-                if (pageEnd != null) ps.setInt(7, pageEnd); else ps.setNull(7, Types.INTEGER);
+                setNullableInt(ps, 4, verseStart);
+                setNullableInt(ps, 5, verseEnd);
+                setNullableInt(ps, 6, pageStart);
+                setNullableInt(ps, 7, pageEnd);
                 ps.setString(8, notes);
                 ps.executeUpdate();
                 try (ResultSet keys = ps.getGeneratedKeys()) {
@@ -45,15 +42,10 @@ public class SnippetRepository {
                 }
                 ps.executeBatch();
             }
-            conn.commit();
             return snippetId;
-        } catch (SQLException e) {
-            conn.rollback();
-            throw e;
-        } finally {
-            conn.setAutoCommit(previousAutoCommit);
-        }
+        });
     }
+
 
     public void linkProject(int snippetId, int projectId) throws SQLException {
         String sql = "INSERT OR IGNORE INTO snippet_projects (snippet_id, project_id) VALUES (?, ?)";
@@ -337,10 +329,7 @@ public class SnippetRepository {
                     fieldsBySnippet.get(id)
             ));
         }
-        Map<Integer, Integer> position = new HashMap<>();
-        for (int i = 0; i < ids.size(); i++) position.putIfAbsent(ids.get(i), i);
-        snippets.sort(Comparator.comparingInt(s -> position.get(s.id())));
-        return snippets;
+        return Repos.inRequestedOrder(ids, snippets, Snippet::id);
     }
 
     public Optional<Snippet> loadById(int id) throws SQLException {
@@ -381,15 +370,8 @@ public class SnippetRepository {
         }
     }
 
-    /**
-     * Removes the snippet from the project, along with its chapters, tags and field values from that project.
-     * Refuses to remove the snippet's last project; use delete() for that.
-     */
     public void unlinkProject(int snippetId, int projectId) throws SQLException {
-        Connection conn = Database.get();
-        boolean previousAutoCommit = conn.getAutoCommit();
-        conn.setAutoCommit(false);
-        try {
+        Repos.runInTransaction(conn -> {
             executeUpdate(conn, "DELETE FROM snippet_chapters WHERE snippet_id = ? "
                     + "AND chapter_id IN (SELECT id FROM chapters WHERE project_id = ?)", snippetId, projectId);
             executeUpdate(conn, "DELETE FROM snippet_tags WHERE snippet_id = ? "
@@ -408,14 +390,9 @@ public class SnippetRepository {
                     }
                 }
             }
-            conn.commit();
-        } catch (SQLException e) {
-            conn.rollback();
-            throw e;
-        } finally {
-            conn.setAutoCommit(previousAutoCommit);
-        }
+        });
     }
+
 
     private static void executeUpdate(Connection conn, String sql, int... params) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -426,27 +403,28 @@ public class SnippetRepository {
 
     private void replaceLinks(String table, String column, int snippetId, Collection<Integer> ids) throws SQLException {
         Set<Integer> wanted = new LinkedHashSet<>(ids);
-
-        String deleteSql = "DELETE FROM " + table + " WHERE snippet_id = ?";
-        if (!wanted.isEmpty()) {
-            deleteSql += " AND " + column + " NOT IN (" + String.join(",", Collections.nCopies(wanted.size(), "?")) + ")";
-        }
-        try (PreparedStatement ps = Database.get().prepareStatement(deleteSql)) {
-            ps.setInt(1, snippetId);
-            int index = 2;
-            for (int id : wanted) ps.setInt(index++, id);
-            ps.executeUpdate();
-        }
-
-        String insertSql = "INSERT OR IGNORE INTO " + table + " (snippet_id, " + column + ") VALUES (?, ?)";
-        try (PreparedStatement ps = Database.get().prepareStatement(insertSql)) {
-            for (int id : wanted) {
+        Repos.runInTransaction(conn -> {
+            String deleteSql = "DELETE FROM " + table + " WHERE snippet_id = ?";
+            if (!wanted.isEmpty()) {
+                deleteSql += " AND " + column + " NOT IN (" + Repos.placeholders(wanted.size()) + ")";
+            }
+            try (PreparedStatement ps = conn.prepareStatement(deleteSql)) {
                 ps.setInt(1, snippetId);
-                ps.setInt(2, id);
+                int index = 2;
+                for (int id : wanted) ps.setInt(index++, id);
                 ps.executeUpdate();
             }
-        }
+            String insertSql = "INSERT OR IGNORE INTO " + table + " (snippet_id, " + column + ") VALUES (?, ?)";
+            try (PreparedStatement ps = conn.prepareStatement(insertSql)) {
+                for (int id : wanted) {
+                    ps.setInt(1, snippetId);
+                    ps.setInt(2, id);
+                    ps.executeUpdate();
+                }
+            }
+        });
     }
+
 
     private static void setNullableInt(PreparedStatement ps, int index, Integer value) throws SQLException {
         if (value == null) ps.setNull(index, Types.INTEGER);

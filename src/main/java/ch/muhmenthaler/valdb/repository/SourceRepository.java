@@ -13,10 +13,7 @@ public class SourceRepository {
         if (projectIds == null || projectIds.isEmpty()) {
             throw new IllegalArgumentException("A source must belong to at least one project");
         }
-        Connection conn = Database.get();
-        boolean previousAutoCommit = conn.getAutoCommit();
-        conn.setAutoCommit(false);
-        try {
+        return Repos.inTransaction(conn -> {
             int sourceId;
             String sql = "INSERT INTO sources (title, author, genre) VALUES (?, ?, ?)";
             try (PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
@@ -30,15 +27,10 @@ public class SourceRepository {
                 }
             }
             linkProjectsBatch(conn, sourceId, projectIds);
-            conn.commit();
             return sourceId;
-        } catch (SQLException e) {
-            conn.rollback();
-            throw e;
-        } finally {
-            conn.setAutoCommit(previousAutoCommit);
-        }
+        });
     }
+
 
     private void linkProjectsBatch(Connection conn, int sourceId, List<Integer> projectIds) throws SQLException {
         String sql = "INSERT OR IGNORE INTO source_projects (source_id, project_id) VALUES (?, ?)";
@@ -80,10 +72,7 @@ public class SourceRepository {
      * this project's custom fields are removed. Refuses to remove the last project; use delete() for that.
      */
     public void unlinkProject(int sourceId, int projectId) throws SQLException {
-        Connection conn = Database.get();
-        boolean previousAutoCommit = conn.getAutoCommit();
-        conn.setAutoCommit(false);
-        try {
+        Repos.runInTransaction(conn -> {
             executeUpdate(conn, "UPDATE snippets SET source_id = NULL WHERE source_id = ? "
                     + "AND id IN (SELECT snippet_id FROM snippet_projects WHERE project_id = ?)", sourceId, projectId);
             executeUpdate(conn, "DELETE FROM source_field_values WHERE source_id = ? "
@@ -100,13 +89,7 @@ public class SourceRepository {
                     }
                 }
             }
-            conn.commit();
-        } catch (SQLException e) {
-            conn.rollback();
-            throw e;
-        } finally {
-            conn.setAutoCommit(previousAutoCommit);
-        }
+        });
     }
 
     private static void executeUpdate(Connection conn, String sql, int... params) throws SQLException {
@@ -130,14 +113,8 @@ public class SourceRepository {
     }
 
     public int findOrCreate(int projectId, String title) throws SQLException {
-        return findIdByTitle(projectId, title)
-                .orElseGet(() -> {
-                    try {
-                        return insert(List.of(projectId), title, null, null);
-                    } catch (SQLException e) {
-                        throw new RuntimeException(e);
-                    }
-                });
+        Optional<Integer> existing = findIdByTitle(projectId, title);
+        return existing.isPresent() ? existing.get() : insert(List.of(projectId), title, null, null);
     }
 
     public void update(int sourceId, String title, String author, String genre) throws SQLException {
@@ -270,6 +247,6 @@ public class SourceRepository {
                     fieldsBySource.get(id)
             ));
         }
-        return sources;
+        return Repos.inRequestedOrder(ids, sources, Source::id);
     }
 }
