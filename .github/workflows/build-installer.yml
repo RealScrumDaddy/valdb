@@ -77,6 +77,7 @@ jobs:
           --app-version ${{ steps.appver.outputs.version }}
           --main-jar ValDB.jar
           --main-class ch.muhmenthaler.valdb.Launcher
+          --icon packaging/windows/ValDB.ico
           --type msi
           --win-per-user-install
           --win-dir-chooser

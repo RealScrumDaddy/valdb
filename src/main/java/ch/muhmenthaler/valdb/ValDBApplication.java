@@ -1,5 +1,6 @@
 package ch.muhmenthaler.valdb;
 
+import ch.muhmenthaler.valdb.business.AppLogger;
 import ch.muhmenthaler.valdb.gui.controller.MainController;
 import ch.muhmenthaler.valdb.gui.controller.SnippetListController;
 import ch.muhmenthaler.valdb.gui.controller.SourceListController;
@@ -7,10 +8,14 @@ import javafx.application.Application;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.image.Image;
 import javafx.stage.Stage;
 
 import java.io.IOException;
+import java.net.URL;
+import java.util.List;
 import java.util.Objects;
+import java.util.logging.Level;
 
 public class ValDBApplication extends Application {
     @Override
@@ -44,10 +49,25 @@ public class ValDBApplication extends Application {
         });
 
         stage.setTitle("ValDB!");
+        for (String path : List.of("/icons/valdb-16.png", "/icons/valdb-32.png", "/icons/valdb-256.png")) {
+            Image icon = loadIcon(path);
+            if (icon != null) {
+                stage.getIcons().add(icon);
+            }
+        }
         Scene scene = new Scene(root);
         scene.getStylesheets().add(Objects.requireNonNull(ValDBApplication.class.getResource("views/main.css")).toExternalForm());
         scene.getStylesheets().add(Objects.requireNonNull(ValDBApplication.class.getResource("views/tagfield.css")).toExternalForm());
         stage.setScene(scene);
         stage.show();
+    }
+
+    private static Image loadIcon(String path) {
+        URL url = ValDBApplication.class.getResource(path);
+        if (url == null) {
+            AppLogger.get().log(Level.WARNING, "Missing icon resource: {0}", path);
+            return null;
+        }
+        return new Image(url.toExternalForm());
     }
 }
